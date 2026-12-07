@@ -2,7 +2,7 @@
 
 **Check a TapeOut container before you send it OKB.**
 
-On X Layer, OKB sent to a TapeOut container that was never opened arrives fine but can't be moved out: every withdrawal reverts with `NotPaid()`. Nothing onchain or in a wallet warns you. This is [TapeKit issue #5](https://github.com/TapeOutProtocol/TapeKit/issues/5), confirmed by a maintainer on 28 Sep 2026 and still open. TapeHole is the missing warning: paste a `.tape` name or a container address and get a verdict in one click.
+On X Layer, OKB sent to a TapeOut container that was never opened arrives fine but can't be moved out: every withdrawal reverts with `NotPaid()`. TapeKit's own TapeSend client warns its users, but other wallets, explorers and apps don't, and a container deployed without `open()` has code at its address, so "is it deployed?" checks pass. This is [TapeKit issue #5](https://github.com/TapeOutProtocol/TapeKit/issues/5), confirmed by a maintainer on 28 Sep 2026 and still open. TapeHole is the missing warning: paste a `.tape` name or a container address and get a verdict in one click.
 
 ## What the full scan found (X Layer mainnet, block 77,912,736)
 
@@ -19,7 +19,7 @@ Every number comes from `snapshot.json`, which the scripts in `scan/` produce. R
 
 ## Try it
 
-Live page: https://safwaankira.github.io/tapehole/ (no wallet, no login). Demo video (56 s, captioned): [`demo.mp4`](demo.mp4).
+Live page: https://safwaankira.github.io/tapehole/ (no wallet, no login). Demo video (56 s, captioned): https://safwaankira.github.io/tapehole/demo.mp4
 
 Open the page, then click **Try a stuck one**. Or paste any of:
 
@@ -65,7 +65,7 @@ Wallets and DeWEB apps that let people send to `.tape` names. The page is free f
 - [TapeKit](https://github.com/TapeOutProtocol/TapeKit) (MIT): the TapeOut spec, selectors and contract addresses.
 - [TapeGuard for X Layer](https://github.com/0xdegengod/tapeguard-xlayer) (MIT): selector list and the two-operator quorum idea.
 
-New in this project, built during the event: the pre-send verdict, the look-alike check, the full-chain container scan and the stuck-funds board.
+New in this project, built during the event (logo rendered in Blender, `logo_blender.py`): the pre-send verdict, the look-alike check, the full-chain container scan and the stuck-funds board.
 
 ## License
 

@@ -46,7 +46,7 @@ footer{margin-top:56px;color:var(--mute);font-size:13px}
 <main>
 <p class="mute mono">X Layer · TapeOut · read-only</p>
 <h1>Check a TapeOut container before you send it OKB.</h1>
-<p>OKB sent to a container that was never opened arrives fine but can't be moved out. Nothing on-chain or in a wallet warns you. TapeHole reads X Layer and tells you in one click.</p>
+<p>OKB sent to a container that was never opened arrives fine but can't be moved out. TapeKit's own client warns about this; other wallets, explorers and apps don't. TapeHole reads X Layer and tells you in one click.</p>
 
 <form id="f"><input id="q" placeholder="6.2.272.tape  or  0x container address" autocomplete="off" spellcheck="false"><button>Check</button></form>
 <div class="pills">
@@ -74,7 +74,7 @@ footer{margin-top:56px;color:var(--mute);font-size:13px}
 <li>Reads <span class="mono">isOpened</span> on the TapeOut opener, the container's balance and code, and <span class="mono">containerPaidUntil</span> on DomainBinding.</li>
 <li>Asks both independent X Layer operators (OKX and dRPC) at the same block. If they disagree, TapeHole says so instead of guessing.</li>
 </ol>
-<p class="mute">Contracts read: factory <span class="mono">0x1f09…0761</span>, opener <span class="mono">0x536a…0106</span>, DomainBinding <span class="mono">0x6880…66f9</span>. No wallet, no transactions, no OKB spent. The bug is <a href="https://github.com/TapeOutProtocol/TapeKit/issues/5">TapeKit issue #5</a>, confirmed by a maintainer on 28 Sep and still open.</p>
+<p class="mute">Contracts read: factory <span class="mono">0x1f09…0761</span>, opener <span class="mono">0x536a…0106</span>, DomainBinding <span class="mono">0x6880…66f9</span>. No wallet, no transactions, no OKB spent. The bug is <a href="https://github.com/TapeOutProtocol/TapeKit/issues/5">TapeKit issue #5</a>, confirmed by a maintainer on 28 Sep and still open. TapeKit's TapeSend client already warns its own users; TapeHole brings the same check to every other wallet and app.</p>
 
 <h2>For wallets and apps</h2>
 <p>The same check, called before a transfer. This is the response the page builds today for a stuck container; the hosted API returns it as JSON.</p>

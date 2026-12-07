@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TapeHole: check a TapeOut container before you send to it</title>
+<meta name="claude:search" content="TapeHole is a pre-send safety check for TapeOut containers on X Layer. Paste a .tape name or container address and it says whether funds sent there can be moved out. Dark, minimal checker page with live chain reads and a table of containers holding stuck OKB.">
+<meta name="description" content="Paste a TapeOut name or container address. TapeHole reads X Layer and tells you if funds sent there can be moved out.">
+<style>
+:root{--bg:#0e0f11;--panel:#16181b;--line:#2a2d32;--text:#e8e6e1;--mute:#9a9893;--ok:#3ecf8e;--bad:#ff5a4f;--warn:#f2b84b;--acc:#f2b84b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:880px;margin:0 auto;padding:40px 20px 80px}
+h1{font-size:34px;line-height:1.15;margin:0 0 10px;letter-spacing:-.01em}
+h2{font-size:20px;margin:48px 0 12px}
+p{margin:0 0 12px}
+.mute{color:var(--mute)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:24px 0}
+.stat{background:var(--panel);padding:14px}
+.stat b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.stat span{color:var(--mute);font-size:13px}
+form{display:flex;gap:8px;margin-top:8px}
+input{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);padding:12px 14px;border-radius:6px;font:15px ui-monospace,Menlo,monospace}
+button{background:var(--acc);color:#111;border:0;border-radius:6px;padding:0 18px;font-weight:600;font-size:15px;cursor:pointer}
+button.ghost{background:transparent;color:var(--text);border:1px solid var(--line);padding:6px 10px;font-weight:500;font-size:13px}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#out{margin-top:16px}
+.verdict{border:1px solid var(--line);border-left-width:6px;border-radius:8px;background:var(--panel);padding:16px 18px}
+.verdict.ok{border-left-color:var(--ok)}.verdict.bad{border-left-color:var(--bad)}.verdict.warn{border-left-color:var(--warn)}
+.verdict h3{margin:0 0 6px;font-size:22px}
+.ok h3{color:var(--ok)}.bad h3{color:var(--bad)}.warn h3{color:var(--warn)}
+dl{display:grid;grid-template-columns:170px 1fr;gap:4px 12px;margin:12px 0 0}
+dt{color:var(--mute);font-size:14px}dd{margin:0;word-break:break-all}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:500}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+a{color:var(--acc)}
+.steps li{margin-bottom:6px}
+footer{margin-top:56px;color:var(--mute);font-size:13px}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}h1{font-size:27px}dl{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<p class="mute mono">X Layer · TapeOut · read-only</p>
+<h1>Check a TapeOut container before you send it OKB.</h1>
+<p>OKB sent to a container that was never opened arrives fine but can't be moved out. Nothing on-chain or in a wallet warns you. TapeHole reads X Layer and tells you in one click.</p>
+
+<form id="f"><input id="q" placeholder="6.2.272.tape  or  0x container address" autocomplete="off" spellcheck="false"><button>Check</button></form>
+<div class="pills">
+  <button class="ghost" data-q="13.2.101.tape">Try an opened one (13.2.101)</button>
+  <button class="ghost" data-q="0x23aabf6815bbc97abbb3c35cfd219bf4fe685fcd">Try a stuck one (holds OKB)</button>
+  <button class="ghost" data-q="0x000000000000000000000000000000000000dEaD">Try a random address</button>
+</div>
+<div id="out"></div>
+
+<div class="stats" id="stats"></div>
+<p class="mute" id="snapnote"></p>
+
+<h2>OKB stuck in unopened containers right now</h2>
+<p class="mute">Their holders can't withdraw until someone pays the 0.08 OKB <span class="mono">open()</span> fee. That recovery path works but isn't documented.</p>
+<table id="trapped"><thead><tr><th>Circuit</th><th>Container</th><th class="num">OKB</th><th></th></tr></thead><tbody></tbody></table>
+
+<h2>Containers that look live but are receive-only</h2>
+<p class="mute">These were deployed through the ERC-6551 registry and skipped <span class="mono">open()</span>. They have code at the address, so tools that only check "is it deployed?" call them live, but every withdrawal reverts with <span class="mono">NotPaid()</span>.</p>
+<p class="mute" id="lookby"></p>
+<table id="look"><thead><tr><th>Circuit</th><th>Container</th><th class="num">OKB</th><th></th></tr></thead><tbody></tbody></table>
+
+<h2>How the check works</h2>
+<ol class="steps">
+<li>Turns <span class="mono">ID.2.CPU.tape</span> into a processor through the TapeOut factory (<span class="mono">cpuAt</span>), or a container address back into its circuit through <span class="mono">token()</span>, then confirms it with the opener's <span class="mono">accountOf</span> so a look-alike contract can't pass.</li>
+<li>Reads <span class="mono">isOpened</span> on the TapeOut opener, the container's balance and code, and <span class="mono">containerPaidUntil</span> on DomainBinding.</li>
+<li>Asks both independent X Layer operators (OKX and dRPC) at the same block. If they disagree, TapeHole says so instead of guessing.</li>
+</ol>
+<p class="mute">Contracts read: factory <span class="mono">0x1f09…0761</span>, opener <span class="mono">0x536a…0106</span>, DomainBinding <span class="mono">0x6880…66f9</span>. No wallet, no transactions, no OKB spent. The bug is <a href="https://github.com/TapeOutProtocol/TapeKit/issues/5">TapeKit issue #5</a>, confirmed by a maintainer on 28 Sep and still open.</p>
+
+<h2>Who pays for this</h2>
+<p>Wallets and DeWEB apps that let people send to <span class="mono">.tape</span> names. The free page is for people. The same check as an API or a drop-in pre-send widget is the paid product: a flat monthly fee per app, priced below what one support ticket about lost funds costs them.</p>
+
+<footer>TapeHole · read-only, open source (MIT) · built on <a href="https://github.com/TapeOutProtocol/TapeKit">TapeKit</a>'s spec and <a href="https://github.com/0xdegengod/tapeguard-xlayer">TapeGuard</a>'s selectors · numbers come from a full scan of X Layer, block shown above</footer>
+</main>
+<script>
+const RPCS=["https://rpc.xlayer.tech","https://xlayer.drpc.org"];
+const FACTORY="0x1f09DAeFA827f02CBb40967cc91b259763760761",OPENER="0x536adD8F30f03b69f6fbF29d425A816A0dC50106",BIND="0x68809Fd2fb343aA57D0aeB7f33Defe477c9666f9";
+const OPEN_FEE="0.08 OKB";
+let SNAP=null;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const short=a=>a.slice(0,6)+"…"+a.slice(-4);
+const u=n=>BigInt(n).toString(16).padStart(64,"0");
+const addrArg=a=>a.slice(2).toLowerCase().padStart(64,"0");
+async function rpc1(url,method,params){
+  const r=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+  const j=await r.json(); if(j.error) throw new Error(j.error.message||"rpc error"); return j.result;
+}
+// quorum: both operators must return the same bytes at the same block
+async function q(method,params,block){
+  const p=method==="eth_call"||method==="eth_getBalance"||method==="eth_getCode"?[...params,block]:params;
+  const rs=await Promise.allSettled(RPCS.map(x=>rpc1(x,method,p)));
+  const ok=rs.filter(r=>r.status==="fulfilled").map(r=>r.value);
+  if(ok.length<2) throw new Error("only "+ok.length+" of 2 X Layer operators answered");
+  if(ok[0]!==ok[1]) throw new Error("the two X Layer operators disagree");
+  return ok[0];
+}
+const call=(to,data,b)=>q("eth_call",[{to,data}],b);
+function parse(raw){
+  raw=raw.trim();
+  let m=raw.match(/^(?:tape:\/\/)?(\d+)\.(\d+)\.(\d+)(?:\.tape)?$/i);
+  if(m){ if(m[2]!=="2") throw new Error("Area "+m[2]+" isn't X Layer (X Layer names look like ID.2.CPU)"); return {kind:"name",id:+m[1],cpu:+m[3]}; }
+  if(/^0x[0-9a-fA-F]{40}$/.test(raw)) return {kind:"addr",addr:raw.toLowerCase()};
+  throw new Error("Paste a name like 13.2.101.tape or a 0x address");
+}
+async function check(raw){
+  const out=$("#out"); out.innerHTML='<p class="mute">Reading X Layer from both operators…</p>';
+  try{
+    const inp=parse(raw);
+    let b1,b2;
+    try{ [b1,b2]=await Promise.all(RPCS.map(x=>rpc1(x,"eth_blockNumber",[]))); }
+    catch(e){ return fromSnapshot(inp); }
+    const block="0x"+(Math.min(parseInt(b1,16),parseInt(b2,16))-2).toString(16);
+    let proc,id,container,name;
+    if(inp.kind==="name"){
+      proc="0x"+(await call(FACTORY,"0x4bc7cbbd"+u(inp.cpu),block)).slice(-40);
+      id=inp.id;
+    } else {
+      container=inp.addr;
+      const code=await q("eth_getCode",[container],block);
+      let tok=null;
+      if(code&&code.length>2){ try{ tok=await call(container,"0xfc0c546a",block);}catch(e){} }
+      if(tok&&tok.length>=2+64*3){ proc="0x"+tok.slice(2+64+24,2+128); id=parseInt(tok.slice(2+128,2+192),16); }
+      else if(SNAP&&SNAP.index[container]){ const [c,i]=SNAP.index[container]; proc="0x"+(await call(FACTORY,"0x4bc7cbbd"+u(c),block)).slice(-40); id=i; }
+      else { const bal=BigInt(await q("eth_getBalance",[container],block)); return render({v:"warn",title:"Not a TapeOut container",msg:"This address isn't the container of any TapeOut circuit on X Layer that TapeHole can find. Sending here has nothing to do with TapeOut; check who controls it some other way.",rows:[["Address",container],["Balance",fmt(bal)+" OKB"],["Block",parseInt(block,16)]]}); }
+    }
+    const arg=addrArg(proc)+u(id);
+    const acc="0x"+(await call(OPENER,"0x0c1905e5"+arg,block)).slice(-40);
+    if(container&&acc.toLowerCase()!==container) return render({v:"bad",title:"Look-alike: not this circuit's container",msg:"This contract claims a TapeOut circuit, but the opener computes a different container for it. Don't treat it as a TapeOut container.",rows:[["You gave",container],["Real container",acc],["Block",parseInt(block,16)]]});
+    container=acc;
+    let pname="?"; try{ pname=decodeStr(await call(proc,"0x06fdde03",block)); }catch(e){}
+    const opened=BigInt(await call(OPENER,"0x8b508494"+arg,block))===1n;
+    const bal=BigInt(await q("eth_getBalance",[container],block));
+    const code=await q("eth_getCode",[container],block);
+    let paid=0n; try{ paid=BigInt(await call(BIND,"0x9ebfd859"+addrArg(container),block)); }catch(e){}
+    const cpuIdx=SNAP&&SNAP.index[container]?SNAP.index[container][0]:(inp.cpu??"?");
+    name=id+".2."+cpuIdx+".tape";
+    const rows=[["Name",name],["Processor",pname+" · "+proc],["Circuit",""+id],["Container",container],["Opened",opened?"yes":"no"],["Code at address",code.length>2?"yes":"no"],["Balance",fmt(bal)+" OKB"],["Site paid until",paid>0n?new Date(Number(paid)*1000).toISOString().slice(0,10):"not set"],["Block (both operators agree)",parseInt(block,16)]];
+    if(opened){
+      const exp=paid>0n&&Number(paid)*1000<Date.now();
+      return render({v:exp?"warn":"ok",title:exp?"Safe to send, but its site has expired":"Safe to send",msg:exp?"The container is opened, so its holder can move funds. Its DeWEB domain payment has lapsed, so the site may not load.":"The container is opened. Whatever you send here, the circuit's holder can move out.",rows});
+    }
+    return render({v:"bad",title:"Don't send: funds would be stuck",msg:(code.length>2?"This container was deployed without open(), so it looks live to tools that only check for code. ":"")+"It isn't opened, so it accepts OKB but every withdrawal reverts with NotPaid(). The holder can only get funds out after paying the "+OPEN_FEE+" open() fee."+(bal>0n?" It already holds "+fmt(bal)+" OKB.":""),rows});
+  }catch(e){ render({v:"warn",title:"Couldn't check",msg:e.message,rows:[]}); }
+}
+// used when this page can't reach X Layer (for example inside a sandboxed viewer)
+function fromSnapshot(inp){
+  if(!SNAP) return render({v:"warn",title:"Couldn't check",msg:"X Layer isn't reachable from this page and the scan hasn't loaded yet. Try again in a moment.",rows:[]});
+  const c=inp.kind==="name"?SNAP.name_index[inp.id+"."+inp.cpu]:inp.addr;
+  const r=c&&SNAP.index[c];
+  const note="Live reads are blocked here, so this answer comes from the full scan at block "+SNAP.block.toLocaleString()+".";
+  if(!r) return render({v:"warn",title:"Not a TapeOut container",msg:note+" No circuit on X Layer had this container or name at that block.",rows:[]});
+  const [cpu,id,opened,dep,bal,pname]=r;
+  const rows=[["Name",id+".2."+cpu+".tape"],["Processor",pname],["Circuit",""+id],["Container",c],["Opened",opened?"yes":"no"],["Code at address",dep?"yes":"no"],["Balance",bal+" OKB"],["Block",SNAP.block]];
+  if(opened) return render({v:"ok",title:"Safe to send",msg:"The container is opened. Whatever you send here, the circuit's holder can move out. "+note,rows});
+  return render({v:"bad",title:"Don't send: funds would be stuck",msg:(dep?"This container was deployed without open(), so it looks live to tools that only check for code. ":"")+"It isn't opened, so it accepts OKB but every withdrawal reverts with NotPaid(). The holder can only get funds out after paying the "+OPEN_FEE+" open() fee. "+note,rows});
+}
+function decodeStr(h){const b=h.slice(2);const off=parseInt(b.slice(0,64),16)*2;const len=parseInt(b.slice(off,off+64),16);const hex=b.slice(off+64,off+64+len*2);return new TextDecoder().decode(new Uint8Array((hex.match(/../g)||[]).map(h=>parseInt(h,16))));}
+function fmt(wei){const s=(Number(wei)/1e18);return s===0?"0":s<0.0001?"<0.0001":s.toFixed(4);}
+function render(r){
+  $("#out").innerHTML=`<div class="verdict ${r.v}"><h3>${esc(r.title)}</h3><p>${esc(r.msg)}</p>${r.rows.length?"<dl>"+r.rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd class="mono">${esc(v)}</dd>`).join("")+"</dl>":""}</div>`;
+}
+$("#f").addEventListener("submit",e=>{e.preventDefault();check($("#q").value);});
+document.querySelectorAll("[data-q]").forEach(b=>b.addEventListener("click",()=>{$("#q").value=b.dataset.q;check(b.dataset.q);}));
+function rowsFor(list,sel){
+  $(sel+" tbody").innerHTML=list.sort((a,b)=>b.bal-a.bal).map(x=>`<tr><td>${esc(x.name)} #${x.id}<br><span class="mute mono">${x.id}.2.${x.cpu}.tape</span></td><td class="mono"><a href="https://www.oklink.com/xlayer/address/${x.container}">${short(x.container)}</a></td><td class="num">${x.bal?x.bal.toFixed(4):"0"}</td><td><button class="ghost" data-c="${x.container}">Check live</button></td></tr>`).join("");
+}
+fetch("snapshot.json").then(r=>r.json()).then(s=>{
+  SNAP=s;
+  const pct=(100*s.unopened/s.containers).toFixed(1);
+  $("#stats").innerHTML=[[s.containers.toLocaleString(),"circuit containers on X Layer"],[pct+"%","never opened"],[s.unopened_deployed,"look live but are receive-only"],[s.trapped_okb.toFixed(3)+" OKB","stuck in unopened containers"]].map(([b,t])=>`<div class="stat"><b>${b}</b><span>${t}</span></div>`).join("");
+  $("#snapnote").textContent=`Every circuit on all ${s.processors} processors in the TapeOut factory (${s.processors_with_circuits} have circuits), scanned at block ${s.block.toLocaleString()}, ${s.taken}. The checker above reads live.`;
+  rowsFor(s.trapped,"#trapped");
+  const by={}; s.lookalikes.forEach(x=>by[x.name]=(by[x.name]||0)+1);
+  $("#lookby").textContent="All "+s.lookalikes.length+" sit on "+Object.keys(by).length+" processor"+(Object.keys(by).length>1?"s":"")+": "+Object.entries(by).map(([k,v])=>k+" ("+v+")").join(", ")+". First 5 shown.";
+  rowsFor(s.lookalikes.sort((a,b)=>a.id-b.id).slice(0,5),"#look");
+  document.querySelectorAll("[data-c]").forEach(b=>b.addEventListener("click",()=>{$("#q").value=b.dataset.c;check(b.dataset.c);scrollTo({top:0,behavior:"smooth"});}));
+});
+</script>
+</body>
+</html>

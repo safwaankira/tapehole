@@ -60,7 +60,7 @@ footer{margin-top:56px;color:var(--mute);font-size:13px}
 <p class="mute" id="snapnote"></p>
 
 <h2>OKB stuck in unopened containers right now</h2>
-<p class="mute">Their holders can't withdraw until someone pays the 0.08 OKB <span class="mono">open()</span> fee. That recovery path works but isn't documented.</p>
+<p class="mute">Their holders can't withdraw until the 0.08 OKB <span class="mono">open()</span> fee is paid. Every one of these balances is smaller than that fee, so recovering it costs more than it returns. The recovery path works but isn't documented.</p>
 <table id="trapped"><thead><tr><th>Circuit</th><th>Container</th><th class="num">OKB</th><th></th></tr></thead><tbody></tbody></table>
 
 <h2>Containers that look live but are receive-only</h2>
@@ -76,6 +76,18 @@ footer{margin-top:56px;color:var(--mute);font-size:13px}
 </ol>
 <p class="mute">Contracts read: factory <span class="mono">0x1f09…0761</span>, opener <span class="mono">0x536a…0106</span>, DomainBinding <span class="mono">0x6880…66f9</span>. No wallet, no transactions, no OKB spent. The bug is <a href="https://github.com/TapeOutProtocol/TapeKit/issues/5">TapeKit issue #5</a>, confirmed by a maintainer on 28 Sep and still open.</p>
 
+<h2>For wallets and apps</h2>
+<p>The same check, called before a transfer. This is the response the page builds today for a stuck container; the hosted API returns it as JSON.</p>
+<pre class="mono" style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto">{
+  "input": "2.2.323.tape",
+  "verdict": "stuck",
+  "container": "0x23aabf6815bbc97abbb3c35cfd219bf4fe685fcd",
+  "opened": false,
+  "balance_okb": "0.0710",
+  "unlock_fee_okb": "0.08",
+  "quorum": ["okx", "drpc"],
+  "block": 77913273
+}</pre>
 <h2>Who pays for this</h2>
 <p>Wallets and DeWEB apps that let people send to <span class="mono">.tape</span> names. The free page is for people. The same check as an API or a drop-in pre-send widget is the paid product: a flat monthly fee per app, priced below what one support ticket about lost funds costs them.</p>
 
@@ -142,14 +154,15 @@ async function check(raw){
     const bal=BigInt(await q("eth_getBalance",[container],block));
     const code=await q("eth_getCode",[container],block);
     let paid=0n; try{ paid=BigInt(await call(BIND,"0x9ebfd859"+addrArg(container),block)); }catch(e){}
+    let paths=0n; try{ paths=BigInt(await call("0xd6EFb7adCc9c83dC4924Ad56f6a8E4e969b9ADB6","0xb554782b"+addrArg(container),block)); }catch(e){}
     const cpuIdx=SNAP&&SNAP.index[container]?SNAP.index[container][0]:(inp.cpu??"?");
     name=id+".2."+cpuIdx+".tape";
     const rows=[["Name",name],["Processor",pname+" · "+proc],["Circuit",""+id],["Container",container],["Opened",opened?"yes":"no"],["Code at address",code.length>2?"yes":"no"],["Balance",fmt(bal)+" OKB"],["Site paid until",paid>0n?new Date(Number(paid)*1000).toISOString().slice(0,10):"not set"],["Block (both operators agree)",parseInt(block,16)]];
     if(opened){
-      const exp=paid>0n&&Number(paid)*1000<Date.now();
+      const exp=paths>0n&&paid>0n&&Number(paid)*1000<Date.now();
       return render({v:exp?"warn":"ok",title:exp?"Safe to send, but its site has expired":"Safe to send",msg:exp?"The container is opened, so its holder can move funds. Its DeWEB domain payment has lapsed, so the site may not load.":"The container is opened. Whatever you send here, the circuit's holder can move out.",rows});
     }
-    return render({v:"bad",title:"Don't send: funds would be stuck",msg:(code.length>2?"This container was deployed without open(), so it looks live to tools that only check for code. ":"")+"It isn't opened, so it accepts OKB but every withdrawal reverts with NotPaid(). The holder can only get funds out after paying the "+OPEN_FEE+" open() fee."+(bal>0n?" It already holds "+fmt(bal)+" OKB.":""),rows});
+    return render({v:"bad",title:"Don't send: funds would be stuck",msg:(code.length>2?"This container was deployed without open(), so it looks live to tools that only check for code. ":"")+"It isn't opened, so it accepts OKB but every withdrawal reverts with NotPaid(). The holder can only get funds out after the "+OPEN_FEE+" open() fee is paid."+(bal>0n?" It already holds "+fmt(bal)+" OKB.":""),rows});
   }catch(e){ render({v:"warn",title:"Couldn't check",msg:e.message,rows:[]}); }
 }
 // used when this page can't reach X Layer (for example inside a sandboxed viewer)
@@ -162,7 +175,7 @@ function fromSnapshot(inp){
   const [cpu,id,opened,dep,bal,pname]=r;
   const rows=[["Name",id+".2."+cpu+".tape"],["Processor",pname],["Circuit",""+id],["Container",c],["Opened",opened?"yes":"no"],["Code at address",dep?"yes":"no"],["Balance",bal+" OKB"],["Block",SNAP.block]];
   if(opened) return render({v:"ok",title:"Safe to send",msg:"The container is opened. Whatever you send here, the circuit's holder can move out. "+note,rows});
-  return render({v:"bad",title:"Don't send: funds would be stuck",msg:(dep?"This container was deployed without open(), so it looks live to tools that only check for code. ":"")+"It isn't opened, so it accepts OKB but every withdrawal reverts with NotPaid(). The holder can only get funds out after paying the "+OPEN_FEE+" open() fee. "+note,rows});
+  return render({v:"bad",title:"Don't send: funds would be stuck",msg:(dep?"This container was deployed without open(), so it looks live to tools that only check for code. ":"")+"It isn't opened, so it accepts OKB but every withdrawal reverts with NotPaid(). The holder can only get funds out after the "+OPEN_FEE+" open() fee is paid. "+note,rows});
 }
 function decodeStr(h){const b=h.slice(2);const off=parseInt(b.slice(0,64),16)*2;const len=parseInt(b.slice(off,off+64),16);const hex=b.slice(off+64,off+64+len*2);return new TextDecoder().decode(new Uint8Array((hex.match(/../g)||[]).map(h=>parseInt(h,16))));}
 function fmt(wei){const s=(Number(wei)/1e18);return s===0?"0":s<0.0001?"<0.0001":s.toFixed(4);}

@@ -13,11 +13,13 @@ On X Layer, OKB sent to a TapeOut container that was never opened arrives fine b
 | Opened (safe to send to) | 249 |
 | Not opened (funds sent there get stuck) | 12,467 |
 | Deployed without `open()`: look live, are receive-only | 56, all on one processor (BEM OTC) |
-| OKB already stuck in unopened containers | 0.1196 OKB in 3 containers |
+| OKB already stuck in unopened containers | 0.1196 OKB in 3 containers, each holding less than the 0.08 OKB fee it costs to unlock |
 
 Every number comes from `snapshot.json`, which the scripts in `scan/` produce. Re-run them to check.
 
 ## Try it
+
+Live page: https://safwaankira.github.io/tapehole/ (no wallet, no login). Demo video (56 s, captioned): [`demo.mp4`](demo.mp4).
 
 Open the page, then click **Try a stuck one**. Or paste any of:
 

@@ -74,7 +74,7 @@ bpy.ops.mesh.primitive_torus_add(major_radius=0.985, minor_radius=0.035, major_s
 lip = bpy.context.object; lip.data.materials.append(amber); bpy.ops.object.shade_smooth()
 
 # the pit: a deep black shaft through the floor, one crimson ring at its lip
-shaft = cyl("shaft", 0.44, 3.0, (0, 0, -1.58))
+shaft = cyl("shaft", 0.44, 0.34, (0, 0, -0.24))
 shaft.data.materials.append(void)
 bpy.context.view_layer.objects.active = shaft
 bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="DESELECT"); bpy.ops.object.mode_set(mode="OBJECT")
@@ -92,13 +92,6 @@ cb = coin.modifiers.new("bev", "BEVEL"); cb.width = 0.012; cb.segments = 3
 coin.data.materials.append(gold)
 bpy.context.view_layer.objects.active = coin
 bpy.ops.object.shade_smooth()
-
-# ground
-bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, -0.13))
-fl = bpy.context.object; fl.scale = (30, 30, 0.06)
-bpy.ops.object.transform_apply(scale=True)
-cut(fl, cyl("fh", 0.44, 2.0, (0, 0, -0.1)))
-fl.data.materials.append(floor_m)
 
 # lights
 def area(loc, energy, size, color=(1, 1, 1)):
@@ -128,12 +121,14 @@ cam.rotation_quaternion = (Vector((0, 0.02, 0.0)) - cam.location).to_track_quat(
 cam.data.lens = 58
 
 sc.render.engine = "CYCLES"
+sc.render.film_transparent = True
+sc.render.image_settings.color_mode = "RGBA"
 sc.cycles.device = "CPU"
 sc.cycles.samples = 128
 sc.cycles.use_denoising = True
 sc.render.resolution_x = sc.render.resolution_y = 1024
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
-sc.render.filepath = "/home/claude/work/logo_render3.png"
+sc.render.filepath = "/home/claude/work/logo_render5.png"
 bpy.ops.render.render(write_still=True)
 print("done")
